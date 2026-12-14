@@ -1,0 +1,10 @@
+{
+  "name": "voice-summary",
+  "version": "1.0.0",
+  "description": "Hear a short spoken summary at the end of every Claude Code reply. Claude ends each reply with one 🔊 line; a Stop hook reads it aloud with ElevenLabs.",
+  "author": { "name": "Nomades Agency", "url": "https://nomadesagency.com" },
+  "homepage": "https://github.com/nomadesagency/voice-summary",
+  "repository": "https://github.com/nomadesagency/voice-summary",
+  "license": "MIT",
+  "keywords": ["voice", "text-to-speech", "tts", "elevenlabs", "hooks", "accessibility", "audio"]
+}
