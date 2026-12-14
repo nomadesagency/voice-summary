@@ -18,6 +18,9 @@ Commands:
   voice_say.py --status     print the current state
   voice_say.py --text "Hi"  speak a test sentence (works even when turned off)
   voice_say.py --voices     list the voices on your ElevenLabs account (name, id)
+  voice_say.py --codex [--chain CMD ...] JSON
+                            Codex `notify` mode: speaks the 🔊 line of Codex's last message;
+                            --chain runs a command that already used `notify` (same JSON appended)
 """
 import json
 import os
@@ -30,12 +33,27 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-STATE = Path.home() / ".config" / "voice-summary"
+CONFIG = Path(__file__).with_name("voice.json")
+
+
+def _state_dir():
+    # Machine-level state (key, on/off flag, log). Order: VOICE_SUMMARY_STATE env var,
+    # "state_dir" in voice.json, default ~/.config/voice-summary. Several projects on one
+    # machine can share one state dir, so one key and one on/off switch serve them all.
+    d = os.environ.get("VOICE_SUMMARY_STATE", "").strip()
+    if not d:
+        try:
+            d = json.loads(CONFIG.read_text(encoding="utf-8")).get("state_dir", "")
+        except Exception:
+            d = ""
+    return Path(os.path.expanduser(d)) if d else Path.home() / ".config" / "voice-summary"
+
+
+STATE = _state_dir()
 ENV = STATE / ".env"
 PIDF = STATE / "play.pid"
 OFF = STATE / "voice.off"  # if this file exists, spoken replies are off on this machine
 LOG = STATE / "voice.log"
-CONFIG = Path(__file__).with_name("voice.json")
 API = "https://api.elevenlabs.io/v1"
 DEFAULT_MARK = "🔊"
 
@@ -179,7 +197,7 @@ def main():
     if a[:1] == ["--check"]:
         if not api_key():
             print("VOICE SUMMARY: no ElevenLabs API key on this machine "
-                  "(ELEVENLABS_API_KEY or ~/.config/voice-summary/.env). Spoken replies are off here.")
+                  "(ELEVENLABS_API_KEY or {}). Spoken replies are off here.".format(ENV))
         return 0
     if a[:1] == ["--toggle"]:
         if OFF.exists():
@@ -202,6 +220,37 @@ def main():
         return 0
     if a[:1] == ["--voices"]:
         return list_voices()
+    if a[:1] == ["--codex"]:
+        # Codex `notify` mode: Codex appends one JSON argument after the turn ends
+        # ({"type": "agent-turn-complete", "last-assistant-message": "...", ...}).
+        # Codex has a single `notify` command. If another tool already uses it, put that
+        # command after --chain; it runs first, with the same JSON appended, then we speak:
+        #   notify = ["python3", "/path/voice_say.py", "--codex", "--chain", "/path/other-tool", "its-arg"]
+        payload = a[-1] if len(a) > 1 else "{}"
+        if "--chain" in a:
+            chain = a[a.index("--chain") + 1:-1]
+            if chain:
+                try:
+                    subprocess.Popen(chain + [payload], stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True)
+                except Exception as e:
+                    log("chain error: {}: {}".format(type(e).__name__, e))
+        if OFF.exists() or not api_key():
+            return 0
+        try:
+            data = json.loads(payload)
+            if data.get("type") != "agent-turn-complete":
+                return 0
+            mark = load_config().get("marker", DEFAULT_MARK)
+            found = None
+            for line in (data.get("last-assistant-message") or "").splitlines():
+                if line.strip().startswith(mark):
+                    found = line.strip()[len(mark):].strip()
+            if found:
+                speak(found)
+        except Exception as e:
+            log("codex error: {}: {}".format(type(e).__name__, e))
+        return 0
     # Stop hook mode
     if OFF.exists() or not api_key():
         return 0

@@ -1,10 +1,13 @@
 {
-  "_note": "voice_id: from `voice_say.py --voices` or the ElevenLabs website. words: written form -> how the voice should say it (whole words, case-insensitive, longer keys first). Fix a mispronunciation by adding a row here, not by changing code.",
+  "_note": "voice_id: from `voice_say.py --voices` or the ElevenLabs website. words: written form -> how the voice should say it (whole words, case-insensitive, longer keys first). Fix a mispronunciation by adding a row here, not by changing code. state_dir: optional folder for the key, the on/off switch and the log (default ~/.config/voice-summary); point several projects at one folder to share one key and one switch.",
   "voice_id": "PASTE_YOUR_VOICE_ID",
   "model_id": "eleven_multilingual_v2",
-  "voice_settings": {"speed": 1.0},
+  "voice_settings": {
+    "speed": 1.0
+  },
   "marker": "🔊",
   "questions_as_statements": false,
+  "state_dir": "",
   "words": {
     "README": "read me",
     "CLAUDE.md": "Claude dot M D",

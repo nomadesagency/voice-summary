@@ -53,6 +53,16 @@ Read the instructions yourself first. It's a good habit to know what a text from
 
 During setup Claude asks whether you want it in every project or only the current one, has you enter your ElevenLabs key in a separate terminal window, lists the voices on your account, and plays a test sentence.
 
+## Codex too
+
+If you also use OpenAI Codex, the same script reads Codex's replies. Codex has no Stop hook; it has one `notify` command in `~/.codex/config.toml` that runs when a turn ends. Setup adds the 🔊 rule to `AGENTS.md` and points `notify` at `voice_say.py --codex`. If another tool already uses `notify`, setup keeps it working with `--chain`:
+
+```toml
+notify = ["python3", "/path/to/voice_say.py", "--codex", "--chain", "/path/to/other-tool", "its-argument"]
+```
+
+The other tool runs first with the same JSON it always got, then the summary is spoken. The key and the `voice.` switch are shared with Claude Code.
+
 ## Day to day
 
 - Every reply ends with something like `🔊 The migration ran on staging with no errors. Next we run it on production.` and you hear it a second or two after the turn ends.
@@ -81,9 +91,10 @@ Whole words only, case-insensitive, longer keys first (so `"Claude Code"` wins o
 | `voice/voice_say.py` | `~/.claude/voice-summary/` (or `.claude/voice-summary/` in one project) | The Stop hook, the session-start key check, and the `--toggle` / `--status` / `--text` / `--voices` commands |
 | `voice/voice.json` | same folder | Voice, model, speed, marker, pronunciation map |
 | `template/CLAUDE-section.md` | appended to `CLAUDE.md` | The rules Claude follows |
+| `template/AGENTS-section.md` | appended to `AGENTS.md` (Codex only) | The same rules for Codex |
 | `PROMPT.md` | (not copied) | The setup instructions Claude follows |
 
-Outside the project: `~/.config/voice-summary/` holds the key (`.env`, mode 600), the on/off switch (`voice.off`), the player's PID and an error log (`voice.log`).
+Outside the project: `~/.config/voice-summary/` (or the `state_dir` you set in `voice.json`, so several projects can share one key and one switch) holds the key (`.env`, mode 600), the on/off switch (`voice.off`), the player's PID and an error log (`voice.log`).
 
 ## Requirements
 
@@ -106,11 +117,12 @@ Outside the project: `~/.config/voice-summary/` holds the key (`.env`, mode 600)
 - **Free plan:** voices added from the ElevenLabs Voice Library return `402 paid_plan_required` through the API, even when they play on the website. Your own voices, or a paid plan, work.
 - **Privacy:** only the `🔊` line is sent to ElevenLabs, never the rest of the reply. Still, don't let Claude put secrets in it; the rule asks for a plain summary, not data.
 - **Several machines:** the key and the on/off switch are per machine. Create the key file on each one.
+- **Several projects on one machine:** set the same `state_dir` in each project's `voice.json`; one key, one `voice.` switch for all of them.
 - **Subagents:** their messages aren't read aloud. Only the main conversation's last `🔊` line is.
 
 ## Uninstall
 
-Remove the two `voice_say.py` hooks from `settings.json`, delete the `voice-summary` folder, remove the "Voice Summary" section from `CLAUDE.md`, and delete `~/.config/voice-summary/`. To remove the plugin as well: `/plugin uninstall voice-summary`.
+Remove the two `voice_say.py` hooks from `settings.json` (and, if you set up Codex, restore `~/.codex/config.toml` from the `.bak-voice-summary` copy and remove the section from `AGENTS.md`), delete the `voice-summary` folder, remove the "Voice Summary" section from `CLAUDE.md`, and delete `~/.config/voice-summary/`. To remove the plugin as well: `/plugin uninstall voice-summary`.
 
 ## Read first
 

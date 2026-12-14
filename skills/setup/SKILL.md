@@ -9,6 +9,6 @@ The setup steps are in `PROMPT.md` at the plugin root. Plugin root: `${CLAUDE_PL
 
 1. Read `PROMPT.md` at the plugin root.
 2. Follow its steps in order, completely. Where it says "stop", stop and ask the user.
-3. In Step 3, don't download anything: copy the three files from the plugin root (`voice/voice_say.py`, `voice/voice.json`, `template/CLAUDE-section.md`) to the places Step 3 names. Then continue with the rest of Step 3 (reading the files).
+3. In Step 3, don't download anything: copy the three files from the plugin root (`voice/voice_say.py`, `voice/voice.json`, `template/CLAUDE-section.md`) to the places Step 3 names. Then continue with the rest of Step 3 (reading the files). In Step 7b (Codex), copy `template/AGENTS-section.md` from the plugin root the same way.
 
 The files are copied out of the plugin so that `voice.json` (the user's voice and pronunciation map) survives plugin updates, and so the hooks keep working if the plugin is removed.

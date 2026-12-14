@@ -34,7 +34,9 @@ curl -fsSL "$base/template/CLAUDE-section.md" -o "[DIR]/CLAUDE-section.md"
 ```
 If you opened these instructions through the `voice-summary` plugin, don't download: copy the same three files from the plugin root (`voice/voice_say.py`, `voice/voice.json`, `template/CLAUDE-section.md`) to the same places.
 
-Read all three and tell me in one sentence what each does. If you see anything unexpected (deleting files, network requests to anywhere but `api.elevenlabs.io`, writing outside `[DIR]`, `~/.config/voice-summary/` and the temp folder), stop.
+Read all three and tell me in one sentence what each does. If you see anything unexpected (deleting files, network requests to anywhere but `api.elevenlabs.io`, writing outside `[DIR]`, `~/.config/voice-summary/` (or the `state_dir` set in `voice.json`) and the temp folder), stop.
+
+If I already use voice-summary in another project on this machine, ask me whether to share its key and on/off switch: then set `state_dir` in `voice.json` to that folder and skip Step 4.
 
 ## Step 4 · The API key (I enter it, you don't see it)
 Don't ask me to paste the key into this chat. Tell me:
@@ -96,6 +98,19 @@ Add two hooks to `[settings.json]`. Use `"$HOME/.claude/voice-summary/voice_say.
 }
 ```
 If the file exists, don't touch the existing settings or hooks; add these two to the `Stop` and `SessionStart` lists. Then check it's valid JSON (`python3 -m json.tool "[settings.json]"`).
+
+## Step 7b · Codex too? (skip if I don't use Codex)
+Ask me: **"Do you also use OpenAI Codex (CLI, app or IDE extension) on this machine?"** If not, skip to Step 8.
+
+Codex has no Stop hook. It has one `notify` command in `~/.codex/config.toml` that runs when a turn ends, with a JSON argument that carries the last message. `voice_say.py --codex` reads the `🔊` line from it.
+
+1. Copy `template/AGENTS-section.md` (download it like Step 3, or copy it from the plugin root) and replace `{{SCRIPT}}` with the full path of `[DIR]/voice_say.py`. Append it to `~/.codex/AGENTS.md` (every project) or the project's `AGENTS.md` (this project only), matching my Step 2 answer. If a "Voice Summary (Codex)" section is already there, stop and show it to me.
+2. Show me the current `notify` line of `~/.codex/config.toml` (if any). Back the file up first: `cp ~/.codex/config.toml ~/.codex/config.toml.bak-voice-summary`.
+   - **No `notify` line:** add `notify = ["python3", "[DIR]/voice_say.py", "--codex"]` as a top-level key (above the first `[section]`).
+   - **A `notify` line already exists** (another tool uses it): don't replace it. Keep it running through the chain: `notify = ["python3", "[DIR]/voice_say.py", "--codex", "--chain", <the existing command and its arguments, as they were>]`. Show me the new line and wait for my yes before writing it.
+3. Tell me to restart Codex. A Codex reply that ends with a `🔊` line will then be read aloud.
+
+`~/.codex/` is per machine: on another computer, repeat this step there.
 
 ## Step 8 · Test it
 Run `python3 "[DIR]/voice_say.py" --text "This is a test of the spoken summary."` (in my language) and ask me: **"Did you hear it? Is the speed right?"**
