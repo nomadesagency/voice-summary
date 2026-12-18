@@ -89,12 +89,12 @@ Whole words only, case-insensitive, longer keys first (so `"Claude Code"` wins o
 | File | Goes to | What it is |
 |---|---|---|
 | `voice/voice_say.py` | `~/.claude/voice-summary/` (or `.claude/voice-summary/` in one project) | The Stop hook, the session-start key check, and the `--toggle` / `--status` / `--text` / `--voices` commands |
-| `voice/voice.json` | same folder | Voice, model, speed, marker, pronunciation map |
+| `voice/voice.json` | same folder | Voice, model, speed, marker, pronunciation map, spending limits |
 | `template/CLAUDE-section.md` | appended to `CLAUDE.md` | The rules Claude follows |
 | `template/AGENTS-section.md` | appended to `AGENTS.md` (Codex only) | The same rules for Codex |
 | `PROMPT.md` | (not copied) | The setup instructions Claude follows |
 
-Outside the project: `~/.config/voice-summary/` (or the `state_dir` you set in `voice.json`, so several projects can share one key and one switch) holds the key (`.env`, mode 600), the on/off switch (`voice.off`), the player's PID and an error log (`voice.log`).
+Outside the project: `~/.config/voice-summary/` (or the `state_dir` you set in `voice.json`, so several projects can share one key and one switch) holds the key (`.env`, mode 600), the on/off switch (`voice.off`), the spending brake (`voice.brake` once it has tripped, the counter `voice_rate.json` and its lock), the player's PID and an error log (`voice.log`).
 
 ## Requirements
 
@@ -109,11 +109,13 @@ Outside the project: `~/.config/voice-summary/` (or the `state_dir` you set in `
 |---|---|
 | macOS + VS Code, three machines, Turkish with a cloned voice on `eleven_multilingual_v2` | In daily use since November 2026 |
 | `voice_say.py` on macOS | Hook mode end to end (ElevenLabs call, audio file handed to the player), tool calls between messages, older `🔊` lines ignored, subagent lines ignored, no `🔊` line, switch off, missing key, key in quotes, placeholder voice id, no audio player, broken hook input, `--voices`, `--toggle`, `--status`: all pass. On 48 real session transcripts it picks the same line as the version in daily use |
+| Spending brake on macOS (network blocked) | 10 different lines: 6 calls, then the brake trips; 200 processes at once: at most 6 calls; the same line twice: the second is skipped; a 50-turn Codex `notify` loop: 6 calls, then none; Claude Code and Codex share one counter; limits from `voice.json`, a broken value falls back to the default; `--toggle` clears the brake: all pass |
 | Linux players, the one-project setup on other machines | Same code paths, not tested live |
 
 ## Good to know
 
 - **Cost:** each spoken line uses ElevenLabs characters, usually 100 to 250 per reply. At 200 a reply, 100 replies use about 20,000 characters: compare that with your plan's monthly allowance, and check your usage on the ElevenLabs dashboard in the first week.
+- **Spending brake:** a loop that keeps firing (a hook, or a Codex `notify` that runs again and again) could otherwise read thousands of lines in a few minutes and use up a monthly allowance. The script counts every reading. Past 6 in a minute or 90 in an hour, it turns spoken replies off and makes no more ElevenLabs calls, `--text` included. The next session start prints a note. Find what kept firing, then type `voice.` to turn spoken replies back on; that also clears the brake. The same line isn't read twice within 2 minutes (`--text` is exempt, so you can retest a setting). Change the limits in `voice.json` under `brake`. Projects that share a `state_dir` share the counter, so together they stay under the limit.
 - **Free plan:** voices added from the ElevenLabs Voice Library return `402 paid_plan_required` through the API, even when they play on the website. Your own voices, or a paid plan, work.
 - **Privacy:** only the `🔊` line is sent to ElevenLabs, never the rest of the reply. Still, don't let Claude put secrets in it; the rule asks for a plain summary, not data.
 - **Several machines:** the key and the on/off switch are per machine. Create the key file on each one.

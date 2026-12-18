@@ -8,20 +8,28 @@ with 🔊; when the turn ends, this script sends that line to ElevenLabs and pla
   ~/.config/voice-summary/.env (one line: ELEVENLABS_API_KEY=...). Never put the key
   in the project or in voice.json.
 - Settings: voice.json next to this script (voice, model, speed, pronunciation map).
+- Spending brake: before every ElevenLabs call, under a file lock in the state dir, the script
+  counts readings. Over 6 a minute or 90 an hour (voice.json "brake") it turns spoken replies
+  off, writes voice.brake and makes no more calls, --text included, until --toggle turns them
+  back on. The same line is not read twice within 120 seconds. A runaway loop (a hook or a
+  Codex `notify` that keeps firing) can otherwise send thousands of lines in a few minutes.
+  Projects that share a state_dir share the counter, so together they stay under the limit.
 - If the key, the network or an audio player is missing, it exits quietly.
   Errors go to ~/.config/voice-summary/voice.log.
 
 Commands:
   voice_say.py              Stop hook mode (reads the hook's JSON from stdin)
-  voice_say.py --check      SessionStart check: prints a note only if no key is found
-  voice_say.py --toggle     turn spoken replies on/off on this machine
+  voice_say.py --check      SessionStart check: prints a note only if no key is found or the brake tripped
+  voice_say.py --toggle     turn spoken replies on/off on this machine (turning on clears the brake)
   voice_say.py --status     print the current state
-  voice_say.py --text "Hi"  speak a test sentence (works even when turned off)
+  voice_say.py --text "Hi"  speak a test sentence (works even when turned off, not after the brake
+                            tripped; it may repeat a line, so you can retest a setting)
   voice_say.py --voices     list the voices on your ElevenLabs account (name, id)
   voice_say.py --codex [--chain CMD ...] JSON
                             Codex `notify` mode: speaks the 🔊 line of Codex's last message;
                             --chain runs a command that already used `notify` (same JSON appended)
 """
+import hashlib
 import json
 import os
 import re
@@ -30,7 +38,13 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
+
+try:
+    import fcntl  # file lock for the brake counter (macOS, Linux)
+except ImportError:  # pragma: no cover
+    fcntl = None
 from pathlib import Path
 
 CONFIG = Path(__file__).with_name("voice.json")
@@ -54,6 +68,9 @@ ENV = STATE / ".env"
 PIDF = STATE / "play.pid"
 OFF = STATE / "voice.off"  # if this file exists, spoken replies are off on this machine
 LOG = STATE / "voice.log"
+BRAKE = STATE / "voice.brake"  # exists once the spending brake tripped; --toggle (on) removes it
+RATE = STATE / "voice_rate.json"  # times of recent readings + hashes of recent lines
+BRAKE_DEFAULTS = {"per_minute": 6, "per_hour": 90, "repeat_seconds": 120}
 API = "https://api.elevenlabs.io/v1"
 DEFAULT_MARK = "🔊"
 
@@ -149,7 +166,63 @@ def stop_playing():
         pass
 
 
-def speak(text):
+def brake_limits():
+    try:
+        b = load_config().get("brake") or {}
+    except Exception:
+        b = {}
+    out = {}
+    for k, v in BRAKE_DEFAULTS.items():
+        try:
+            out[k] = max(1, int(b.get(k, v)))
+        except (TypeError, ValueError):
+            out[k] = v
+    return out
+
+
+def brake_ok(text, repeat_check=True):
+    """Spending brake, checked before every ElevenLabs call. Over per_minute readings in a
+    minute or per_hour in an hour it trips: voice.off and voice.brake are written and nothing
+    is read until --toggle turns spoken replies on again. With repeat_check, a line read in the
+    last repeat_seconds is skipped (a loop tends to send the same line again). If the counter
+    can't be read or written, nothing is read aloud: the safe side."""
+    if BRAKE.exists():
+        return False
+    lim = brake_limits()
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        with open(RATE.with_suffix(".lock"), "w") as lk:
+            if fcntl:
+                fcntl.flock(lk, fcntl.LOCK_EX)
+            now = time.time()
+            try:
+                st = json.loads(RATE.read_text(encoding="utf-8"))
+            except Exception:
+                st = {}
+            ts = [t for t in st.get("ts", []) if now - t < 3600]
+            seen = {h: t for h, t in st.get("seen", {}).items() if now - t < lim["repeat_seconds"]}
+            h = hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+            if repeat_check and h in seen:
+                log("brake: same line again within {} s, skipped".format(lim["repeat_seconds"]))
+                return False
+            if sum(1 for t in ts if now - t < 60) >= lim["per_minute"] or len(ts) >= lim["per_hour"]:
+                OFF.touch()
+                BRAKE.write_text("{} brake: {} readings in the last hour\n".format(
+                    time.strftime("%Y-%m-%d %H:%M:%S"), len(ts)), encoding="utf-8")
+                log("brake tripped: reading limit passed, spoken replies turned off")
+                return False
+            ts.append(now)
+            seen[h] = now
+            RATE.write_text(json.dumps({"ts": ts, "seen": seen}), encoding="utf-8")
+        return True
+    except Exception as e:
+        log("brake error, nothing read: {}: {}".format(type(e).__name__, e))
+        return False
+
+
+def speak(text, repeat_check=True):
+    if not brake_ok(text, repeat_check):
+        return
     key = api_key()
     if not key:
         return
@@ -198,10 +271,15 @@ def main():
         if not api_key():
             print("VOICE SUMMARY: no ElevenLabs API key on this machine "
                   "(ELEVENLABS_API_KEY or {}). Spoken replies are off here.".format(ENV))
+        if BRAKE.exists():
+            print("VOICE SUMMARY: the spending brake tripped ({}). Spoken replies are off. "
+                  "Find what kept firing, then turn them back on with --toggle (or `voice.`)."
+                  .format(BRAKE.read_text(encoding="utf-8").strip()))
         return 0
     if a[:1] == ["--toggle"]:
-        if OFF.exists():
-            OFF.unlink()
+        if OFF.exists() or BRAKE.exists():
+            OFF.unlink(missing_ok=True)
+            BRAKE.unlink(missing_ok=True)  # turning on clears the brake
             print("VOICE SUMMARY: ON")
         else:
             STATE.mkdir(parents=True, exist_ok=True)
@@ -216,7 +294,7 @@ def main():
         if len(a) < 2:
             print('usage: voice_say.py --text "sentence"')
             return 2
-        speak(a[1])
+        speak(a[1], repeat_check=False)  # a test may repeat a line on purpose
         return 0
     if a[:1] == ["--voices"]:
         return list_voices()

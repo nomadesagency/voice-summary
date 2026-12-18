@@ -3,14 +3,14 @@
   "owner": { "name": "Nomades Agency", "url": "https://nomadesagency.com" },
   "metadata": {
     "description": "Hear a short spoken summary at the end of every Claude Code reply.",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "plugins": [
     {
       "name": "voice-summary",
       "source": "./",
       "description": "Claude ends each reply with one 🔊 line; a Stop hook reads it aloud with ElevenLabs.",
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }
